@@ -7,7 +7,7 @@ type HttpOptions = Omit<RequestInit, "body"> & {
   body?: BodyInit | null; // e.g. FormData
 };
 
-async function readErrorMessage(res: Response): Promise<string> {
+export async function readErrorMessage(res: Response): Promise<string> {
   try {
     const body = (await res.json()) as { message?: string | string[] };
     if (Array.isArray(body.message)) return body.message.join(", ");

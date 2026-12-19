@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { AlertList } from "../../components/documents/AlertList";
+import { AskPanel } from "../../components/documents/AskPanel";
 import { ClauseList } from "../../components/documents/ClauseList";
 import { FactsCard } from "../../components/documents/FactsCard";
 import { useDeleteDocument } from "../../hooks/documents/useDeleteDocument";
@@ -15,8 +16,14 @@ import type { AlertDto, Severity } from "../../types/documents";
 
 export default function DocumentPage() {
   const { id } = useParams<{ id: string }>();
-  // key = id, so the selected alert resets when you open another document
+  // key = id, so the selection resets when you open another document
   return <DocumentView key={id} id={id} />;
+}
+
+function scrollToClause(position: number) {
+  window.document
+    .getElementById(`clause-${position}`)
+    ?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 function DocumentView({ id }: { id: string }) {
@@ -28,6 +35,7 @@ function DocumentView({ id }: { id: string }) {
   const alerts = useDocumentAlerts(id, ready);
   const remove = useDeleteDocument();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [citedPosition, setCitedPosition] = useState<number | null>(null);
 
   const alertList = useMemo(() => alerts.data ?? [], [alerts.data]);
 
@@ -44,16 +52,20 @@ function DocumentView({ id }: { id: string }) {
     return map;
   }, [alertList]);
 
-  const selectedPosition =
+  const alertPosition =
     alertList.find((a) => a.id === selectedId)?.chunkPosition ?? null;
+  const selectedPosition = citedPosition ?? alertPosition;
 
   function selectAlert(a: AlertDto) {
     setSelectedId(a.id);
-    if (a.chunkPosition !== null) {
-      window.document
-        .getElementById(`clause-${a.chunkPosition}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }
+    setCitedPosition(null);
+    if (a.chunkPosition !== null) scrollToClause(a.chunkPosition);
+  }
+
+  function selectCitation(position: number) {
+    setSelectedId(null);
+    setCitedPosition(position);
+    scrollToClause(position);
   }
 
   function onDelete() {
@@ -132,10 +144,7 @@ function DocumentView({ id }: { id: string }) {
               selectedId={selectedId}
               onSelect={selectAlert}
             />
-            <div className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-600">
-              Questions about this document (with a local model) are the next
-              step.
-            </div>
+            <AskPanel documentId={id} onCite={selectCitation} />
             <p className="text-xs text-slate-500">
               This tool helps you understand documents. It is not legal advice.
               For disputes, contact the Huurcommissie or Huurteam.

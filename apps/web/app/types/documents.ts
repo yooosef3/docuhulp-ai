@@ -41,3 +41,11 @@ export type AlertDto = {
   sources: string[];
   lastVerified: string;
 };
+
+export type QaSource = { position: number; heading: string | null };
+
+export type QaEvent =
+  | { type: "sources"; sources: QaSource[] }
+  | { type: "token"; text: string }
+  | { type: "done"; cited: number[] }
+  | { type: "error"; message: string };

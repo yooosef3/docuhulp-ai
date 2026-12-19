@@ -1,6 +1,12 @@
 import { http } from "../lib/http";
+import { httpStream } from "../lib/http-stream";
 import { DOCUMENT_LINKS } from "../service-links/documents.links";
-import type { AlertDto, ChunkDto, DocumentDto } from "../types/documents";
+import type {
+  AlertDto,
+  ChunkDto,
+  DocumentDto,
+  QaEvent,
+} from "../types/documents";
 
 export const documentsService = {
   list: () => http<DocumentDto[]>(DOCUMENT_LINKS.base),
@@ -22,4 +28,12 @@ export const documentsService = {
 
   remove: (id: string) =>
     http<{ deleted: boolean }>(DOCUMENT_LINKS.byId(id), { method: "DELETE" }),
+
+  ask: (
+    id: string,
+    question: string,
+    onEvent: (event: QaEvent) => void,
+    signal?: AbortSignal,
+  ) =>
+    httpStream<QaEvent>(DOCUMENT_LINKS.ask(id), { question }, onEvent, signal),
 };
