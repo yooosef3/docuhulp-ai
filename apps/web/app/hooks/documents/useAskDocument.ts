@@ -9,6 +9,7 @@ export function useAskDocument(documentId: string) {
   const [answer, setAnswer] = useState("");
   const [sources, setSources] = useState<QaSource[]>([]);
   const [cited, setCited] = useState<number[]>([]);
+  const [notFound, setNotFound] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   const mutation = useMutation({
@@ -19,6 +20,7 @@ export function useAskDocument(documentId: string) {
       setAnswer("");
       setSources([]);
       setCited([]);
+      setNotFound(false);
 
       try {
         await documentsService.ask(
@@ -28,8 +30,10 @@ export function useAskDocument(documentId: string) {
             if (event.type === "sources") setSources(event.sources);
             else if (event.type === "token")
               setAnswer((prev) => prev + event.text);
-            else if (event.type === "done") setCited(event.cited);
-            else throw new ApiError(500, event.message);
+            else if (event.type === "done") {
+              setCited(event.cited);
+              setNotFound(event.notFound);
+            } else throw new ApiError(500, event.message);
           },
           controller.signal,
         );
@@ -48,6 +52,7 @@ export function useAskDocument(documentId: string) {
     answer,
     sources,
     cited,
+    notFound,
     stop: () => abortRef.current?.abort(),
   };
 }

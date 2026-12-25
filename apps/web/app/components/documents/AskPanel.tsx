@@ -29,6 +29,14 @@ export function AskPanel({ documentId, onCite }: Props) {
   });
 
   const onSubmit = (values: AskFormValues) => ask.ask(values.question);
+
+  // A finished answer that cites nothing is not grounded in the document: warn the reader
+  const ungrounded =
+    !ask.isPending &&
+    ask.answer !== "" &&
+    ask.cited.length === 0 &&
+    !ask.notFound;
+
   const sourceLabel = (position: number) =>
     ask.sources.find((s) => s.position === position)?.heading ??
     `Clause ${position}`;
@@ -114,6 +122,20 @@ export function AskPanel({ documentId, onCite }: Props) {
       >
         {ask.answer}
       </div>
+
+      {ungrounded && (
+        <p className="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          This answer does not point to a clause of the document, so it may be
+          wrong. Check the clauses on the left yourself.
+        </p>
+      )}
+
+      {ask.notFound && (
+        <p className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700">
+          The document does not seem to cover this. If you expected it to, try
+          different words.
+        </p>
+      )}
 
       {ask.cited.length > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">

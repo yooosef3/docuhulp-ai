@@ -47,5 +47,5 @@ export type QaSource = { position: number; heading: string | null };
 export type QaEvent =
   | { type: "sources"; sources: QaSource[] }
   | { type: "token"; text: string }
-  | { type: "done"; cited: number[] }
+  | { type: "done"; cited: number[]; notFound: boolean }
   | { type: "error"; message: string };

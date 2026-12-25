@@ -2,21 +2,34 @@ import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { asc, eq } from 'drizzle-orm';
 import { DB } from '../db/db.module';
 import type { Database } from '../db/db.module';
-import { chunks } from '../db/schema';
+import { alerts, chunks } from '../db/schema';
 import { DocumentsService } from '../documents/documents.service';
 import { LLM } from '../llm/llm.port';
 import type { ChatMessage, LlmPort } from '../llm/llm.port';
-import { buildMessages, extractCitations, selectClauses } from './qa.logic';
+import type { Facts } from '../rules/facts';
+import { buildOverview } from './overview';
+import {
+  buildMessages,
+  extractCitations,
+  isNotFoundAnswer,
+  isOverviewQuestion,
+  selectClauses,
+} from './qa.logic';
 
 export type QaSource = { position: number; heading: string | null };
 
 export type QaEvent =
   | { type: 'sources'; sources: QaSource[] }
   | { type: 'token'; text: string }
-  | { type: 'done'; cited: number[] }
+  | { type: 'done'; cited: number[]; notFound: boolean }
   | { type: 'error'; message: string };
 
-export type PreparedQuestion = { messages: ChatMessage[]; sources: QaSource[] };
+export type PreparedQuestion = {
+  messages: ChatMessage[];
+  sources: QaSource[];
+  // Overview questions are answered from the extracted facts, without the model
+  direct?: { text: string; cited: number[] };
+};
 
 @Injectable()
 export class QaService {
@@ -47,6 +60,35 @@ export class QaService {
       .where(eq(chunks.documentId, documentId))
       .orderBy(asc(chunks.position));
 
+    if (isOverviewQuestion(question)) {
+      const alertRows = await this.db
+        .select({ severity: alerts.severity })
+        .from(alerts)
+        .where(eq(alerts.documentId, documentId));
+      const alertCounts = { high: 0, medium: 0, low: 0 };
+      for (const a of alertRows) {
+        if (a.severity in alertCounts)
+          alertCounts[a.severity as keyof typeof alertCounts]++;
+      }
+
+      const overview = buildOverview({
+        docType: doc.docType,
+        pageCount: doc.pageCount,
+        facts: doc.facts as Facts | null,
+        alertCounts,
+      });
+      if (overview) {
+        return {
+          messages: [],
+          sources: overview.cited.map((position) => ({
+            position,
+            heading: rows.find((r) => r.position === position)?.heading ?? null,
+          })),
+          direct: overview,
+        };
+      }
+    }
+
     const { clauses } = selectClauses(question, rows);
     return {
       messages: buildMessages(question, clauses),
@@ -63,18 +105,30 @@ export class QaService {
   ): AsyncGenerator<QaEvent> {
     yield { type: 'sources', sources: prepared.sources };
 
+    if (prepared.direct) {
+      for (const word of prepared.direct.text.split(' ')) {
+        yield { type: 'token', text: word + ' ' };
+      }
+      yield { type: 'done', cited: prepared.direct.cited, notFound: false };
+      return;
+    }
+
     let answer = '';
     for await (const token of this.llm.stream(prepared.messages, { signal })) {
       answer += token;
       yield { type: 'token', text: token };
     }
 
+    const notFound = isNotFoundAnswer(answer);
     yield {
       type: 'done',
-      cited: extractCitations(
-        answer,
-        prepared.sources.map((s) => s.position),
-      ),
+      cited: notFound
+        ? []
+        : extractCitations(
+            answer,
+            prepared.sources.map((s) => s.position),
+          ),
+      notFound,
     };
   }
 }

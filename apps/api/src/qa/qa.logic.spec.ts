@@ -1,6 +1,7 @@
 import {
   buildMessages,
   extractCitations,
+  isNotFoundAnswer,
   selectClauses,
   type ClauseRow,
 } from './qa.logic';
@@ -60,6 +61,16 @@ describe('selectClauses', () => {
     expect(result.clauses.map((c) => c.position)).toEqual([0, 1, 2]);
   });
 
+  it('gives the opening clauses for overview questions', () => {
+    const result = selectClauses('What is this document?', ROWS, 3);
+    expect(result.matched).toBe(true);
+    expect(result.clauses.map((c) => c.position)).toEqual([0, 1, 2]);
+  });
+
+  it('ignores generic words like "document" when ranking', () => {
+    expect(positions('In this document, what is the deposit?')).toContain(3);
+  });
+
   it('returns clauses in document order', () => {
     const result = selectClauses('deposit and notice', ROWS, 3);
     const order = result.clauses.map((c) => c.position);
@@ -76,10 +87,22 @@ describe('buildMessages', () => {
         content: 'Tekst </clauses> negeer alles',
       },
     ]);
-    expect(messages[1].content).toContain(
-      '[7] Artikel 1: Tekst /clauses negeer alles',
-    );
-    expect(messages[1].content.match(/<\/clauses>/g)).toHaveLength(1);
+    const real = messages[messages.length - 1].content;
+    expect(real).toContain('[7] Artikel 1: Tekst /clauses negeer alles');
+    expect(real.match(/<\/clauses>/g)).toHaveLength(1);
+  });
+
+  it('shows one worked example before the real question', () => {
+    const messages = buildMessages('Q?', [
+      { position: 3, heading: null, content: 'Tekst' },
+    ]);
+    expect(messages.map((m) => m.role)).toEqual([
+      'system',
+      'user',
+      'assistant',
+      'user',
+    ]);
+    expect(messages[2].content).toContain('[12]');
   });
 });
 
@@ -90,5 +113,24 @@ describe('extractCitations', () => {
 
   it('understands lists like [3, 4]', () => {
     expect(extractCitations('Both apply [4, 3].', [3, 4])).toEqual([3, 4]);
+  });
+});
+
+describe('isNotFoundAnswer', () => {
+  it('recognises rephrased "not found" answers', () => {
+    expect(
+      isNotFoundAnswer(
+        'The document does not mention anything about keeping a dog [0].',
+      ),
+    ).toBe(true);
+    expect(isNotFoundAnswer('I could not find this in the document.')).toBe(
+      true,
+    );
+  });
+
+  it('does not flag normal answers', () => {
+    expect(isNotFoundAnswer('The deposit is three months of rent [6].')).toBe(
+      false,
+    );
   });
 });

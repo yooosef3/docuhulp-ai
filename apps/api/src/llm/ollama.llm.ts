@@ -27,7 +27,12 @@ export class OllamaLlm implements LlmPort {
           messages,
           stream: true,
           keep_alive: '10m', // keep the model in memory between questions
-          options: { num_ctx: 4096, num_predict: 300, temperature: 0.2 },
+          options: {
+            num_ctx: 4096,
+            num_predict: 300,
+            temperature: 0,
+            seed: 42,
+          },
         }),
       });
     } catch {
